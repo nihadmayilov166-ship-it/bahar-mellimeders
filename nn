@@ -1,0 +1,145 @@
+import SwiftUI
+import UserNotifications
+
+// -------------------------------------------------------------
+// Bildirim Yöneticisi
+// -------------------------------------------------------------
+class NotificationManager {
+    static let shared = NotificationManager()
+
+    func requestPermission() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, error in
+            if let error = error {
+                print("Bildirim izni hatası: \(error)")
+            }
+        }
+    }
+
+    func scheduleRandomNotification(words: [String]) {
+        guard let randomWord = words.randomElement() else { return }
+
+        let content = UNMutableNotificationContent()
+        content.title = "Günün Sözü"
+        content.body = randomWord
+        content.sound = .default
+
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 10, repeats: false)
+        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: trigger)
+
+        UNUserNotificationCenter.current().add(request)
+    }
+
+    func scheduleHourlyNotification(words: [String]) {
+        guard !words.isEmpty else { return }
+
+        let content = UNMutableNotificationContent()
+        content.title = "Saatlik Söz"
+        content.body = words.randomElement() ?? ""
+        content.sound = .default
+
+        var date = DateComponents()
+        date.minute = 0 // Her saat başı
+
+        let trigger = UNCalendarNotificationTrigger(dateMatching: date, repeats: true)
+        let request = UNNotificationRequest(identifier: "hourlyWords", content: content, trigger: trigger)
+
+        UNUserNotificationCenter.current().add(request)
+    }
+}
+
+// -------------------------------------------------------------
+// Kullanıcı Sözlerini Saklama
+// -------------------------------------------------------------
+class WordStore: ObservableObject {
+    @Published var words: [String] {
+        didSet { save() }
+    }
+
+    private let key = "savedWords"
+
+    init() {
+        words = UserDefaults.standard.stringArray(forKey: key) ?? []
+    }
+
+    func addWord(_ word: String) {
+        words.append(word)
+    }
+
+    private func save() {
+        UserDefaults.standard.set(words, forKey: key)
+    }
+}
+
+// -------------------------------------------------------------
+// Ana Arayüz
+// -------------------------------------------------------------
+struct ContentView: View {
+    @State private var userText: String = ""
+    @StateObject private var store = WordStore()
+
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 20) {
+
+                TextField("Bir söz yaz...", text: $userText)
+                    .padding()
+                    .background(Color(.systemGray6))
+                    .cornerRadius(10)
+                    .padding(.horizontal)
+
+                Button("Sözü Kaydet") {
+                    if !userText.isEmpty {
+                        store.addWord(userText)
+                        userText = ""
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding()
+                .background(Color.blue)
+                .foregroundColor(.white)
+                .cornerRadius(10)
+                .padding(.horizontal)
+
+                Button("Rastgele Bildirim Gönder") {
+                    NotificationManager.shared.scheduleRandomNotification(words: store.words)
+                }
+                .frame(maxWidth: .infinity)
+                .padding()
+                .background(Color.green)
+                .foregroundColor(.white)
+                .cornerRadius(10)
+                .padding(.horizontal)
+
+                Button("Her Saat Bildirim Aç") {
+                    NotificationManager.shared.scheduleHourlyNotification(words: store.words)
+                }
+                .frame(maxWidth: .infinity)
+                .padding()
+                .background(Color.orange)
+                .foregroundColor(.white)
+                .cornerRadius(10)
+                .padding(.horizontal)
+
+                List(store.words, id: \.self) { text in
+                    Text(text)
+                }
+            }
+            .navigationTitle("Söz Bildirim App")
+            .onAppear {
+                NotificationManager.shared.requestPermission()
+            }
+        }
+    }
+}
+
+// -------------------------------------------------------------
+// Uygulama Başlangıcı
+// -------------------------------------------------------------
+@main
+struct SozBildirimApp: App {
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+        }
+    }
+}
